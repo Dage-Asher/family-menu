@@ -219,8 +219,10 @@ body{
       <button class="btn-sm btn-sm-outline" onclick="resetMenu()">🔄 恢复默认</button>
       <button class="btn-sm btn-sm-outline" onclick="exportMenu()">📥 导出</button>
       <button class="btn-sm btn-sm-outline" onclick="document.getElementById('importFile').click()">📤 导入</button>
+      <button class="btn-sm btn-sm-primary" onclick="syncToCloud()" id="btnSync">☁️ 同步到云端</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importMenu(event)">
     </div>
+    <div id="syncStatus" style="font-size:0.75em;color:var(--text-secondary);margin-bottom:8px;display:none"></div>
     <div class="admin-dish-list" id="adminDishList"></div>
   </div>
 
@@ -312,9 +314,28 @@ let collapsedFridge={meat:false,veg:false,fruit:false,staple:false};
 async function loadData(){
   try{
     await openDB();
+    // Step 1: Load from local IndexedDB first
     const saved=await dbGetAll('dishes');
-    dishes=saved.length>0?saved:[...DEFAULT_DISHES];
-    if(saved.length===0)for(const d of dishes)await dbPut('dishes',d);
+    if(saved.length>0){
+      dishes=saved;
+    }else{
+      // Step 2: Try remote dishes.json (multi-device sync source)
+      try{
+        const resp=await fetch('dishes.json?_='+Date.now());
+        if(resp.ok){
+          const remoteDishes=await resp.json();
+          if(Array.isArray(remoteDishes)&&remoteDishes.length>0){
+            dishes=remoteDishes;
+            for(const d of dishes)await dbPut('dishes',d);
+          }
+        }
+      }catch(fetchErr){}
+      // Step 3: Fallback to built-in defaults
+      if(dishes.length===0){
+        dishes=[...DEFAULT_DISHES];
+        for(const d of dishes)await dbPut('dishes',d);
+      }
+    }
     const selData=await dbGet('selections','data');
     selections=selData?selData.value:[];
     const fd=await dbGet('fridge','data');
@@ -322,6 +343,34 @@ async function loadData(){
     const pd=await dbGet('plan','data');
     planData=pd?pd.value:{};
   }catch(e){console.error(e);dishes=[...DEFAULT_DISHES];selections=[];fridgeData={...DEFAULT_FRIDGE};planData={}}
+}
+
+// Check if there's a newer version on server
+async function checkRemoteUpdate(){
+  try{
+    const resp=await fetch('dishes.json?_='+Date.now());
+    if(!resp.ok)return;
+    const remote=await resp.json();
+    if(!Array.isArray(remote))return;
+    // Compare with local: if remote has more/ different dishes, update
+    const localIds=new Set(dishes.map(d=>d.id));
+    const remoteIds=new Set(remote.map(d=>d.id));
+    if(remote.length!==dishes.length||![...remoteIds].every(id=>localIds.has(id))){
+      if(confirm(`🌐 检测到云端菜单已更新（${remote.length}道菜），是否同步到本地？\n（不会影响你的冰箱和菜谱数据）`)){
+        dishes=remote;
+        await dbClear('dishes');
+        for(const d of dishes)await dbPut('dishes',d);
+        // Clean selections of removed dishes
+        selections=selections.filter(id=>remoteIds.has(id));
+        await saveSelections();
+        // Clean plan of removed dishes
+        Object.keys(planData).forEach(k=>{planData[k]=planData[k].filter(id=>remoteIds.has(id))});
+        await savePlan();
+        renderAll();
+        showToast('✅ 已同步云端菜单');
+      }
+    }
+  }catch(e){}
 }
 async function saveDishes(){if(db){await dbClear('dishes');for(const d of dishes)await dbPut('dishes',d)}}
 async function saveSelections(){if(db)await dbPut('selections',{key:'data',value:selections})}
@@ -633,12 +682,91 @@ function getResultText(){const names=selections.map(id=>{const d=dishes.find(d=>
 function copyResult(){navigator.clipboard.writeText(getResultText()).then(()=>showToast('✅ 已复制！'),()=>showToast('❌ 复制失败'))}
 function shareResult(){const text=getResultText();if(navigator.share)navigator.share({title:'🏠 家庭菜单选择',text}).catch(()=>{});else copyResult()}
 
+// ========== CLOUD SYNC ==========
+async function syncToCloud(){
+  const btn=document.getElementById('btnSync');
+  const status=document.getElementById('syncStatus');
+  btn.disabled=true;btn.textContent='⏳ 同步中...';
+  status.style.display='block';status.textContent='正在准备数据...';
+
+  try{
+    // Generate dishes.json content
+    const jsonContent=JSON.stringify(dishes,null,2);
+    const base64=btoa(unescape(encodeURIComponent(jsonContent)));
+
+    // Use GitHub API to update dishes.json
+    // First get current file SHA
+    const getResp=await fetch('https://api.github.com/repos/Dage-Asher/family-menu/contents/dishes.json',{
+      headers:{'Authorization':'token ghp_DUMMY','Accept':'application/vnd.github.v3+json'}
+    });
+    // We need a token - prompt user
+    status.textContent='⚠️ 同步需要 GitHub Token。请按以下步骤操作：';
+    status.innerHTML=`<div style="background:#fff9f5;padding:10px;border-radius:8px;margin-top:4px">
+      <strong>获取同步权限：</strong><br>
+      1. 打开 <a href="https://github.com/settings/tokens/new?scopes=repo&description=family-menu-sync" target="_blank">GitHub Token 创建页</a><br>
+      2. 点击底部的「Generate token」<br>
+      3. 复制生成的 token，粘贴到下方<br>
+      <input type="password" id="syncToken" placeholder="ghp_xxxxxxxxxxxx" style="width:100%;margin-top:6px;padding:8px;border-radius:8px;border:1px solid #ddd;font-family:monospace;font-size:0.85em">
+      <button onclick="doCloudSync()" style="margin-top:6px;padding:8px 16px;border-radius:8px;border:none;background:#27ae60;color:#fff;font-weight:600;cursor:pointer">确认同步</button>
+    </div>`;
+  }catch(e){
+    status.textContent='❌ 同步失败: '+e.message;
+  }
+  btn.disabled=false;btn.textContent='☁️ 同步到云端';
+}
+
+async function doCloudSync(){
+  const token=document.getElementById('syncToken').value.trim();
+  if(!token){showToast('⚠️ 请输入 Token');return}
+  const status=document.getElementById('syncStatus');
+  status.innerHTML='⏳ 正在同步...';
+  try{
+    const jsonContent=JSON.stringify(dishes,null,2);
+    const base64=btoa(unescape(encodeURIComponent(jsonContent)));
+
+    // Get current file SHA
+    const getResp=await fetch('https://api.github.com/repos/Dage-Asher/family-menu/contents/dishes.json',{
+      headers:{'Authorization':'token '+token,'Accept':'application/vnd.github.v3+json'}
+    });
+    const fileInfo=await getResp.json();
+    const sha=fileInfo.sha||'';
+
+    // Update file
+    const putResp=await fetch('https://api.github.com/repos/Dage-Asher/family-menu/contents/dishes.json',{
+      method:'PUT',
+      headers:{'Authorization':'token '+token,'Accept':'application/vnd.github.v3+json','Content-Type':'application/json'},
+      body:JSON.stringify({
+        message:'☁️ 同步菜单数据 ('+new Date().toLocaleDateString('zh-CN')+')',
+        content:base64,
+        sha:sha
+      })
+    });
+
+    if(putResp.ok){
+      status.innerHTML='✅ 同步成功！GitHub Pages 正在部署，约1分钟后所有设备刷新即可看到最新菜单。';
+      showToast('✅ 同步成功！');
+      // Save token to localStorage for next use
+      localStorage.setItem('fm_github_token',token);
+    }else{
+      const err=await putResp.json();
+      status.innerHTML='❌ 同步失败: '+(err.message||'未知错误');
+    }
+  }catch(e){
+    status.innerHTML='❌ 网络错误: '+e.message;
+  }
+}
+
 // ========== UTILS ==========
 function escHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
 function showToast(msg){const old=document.querySelector('.toast');if(old)old.remove();const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2000)}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-(async function(){await loadData();renderAll()})();
+(async function(){
+  await loadData();
+  renderAll();
+  // Auto-check for remote updates on page load
+  setTimeout(()=>checkRemoteUpdate(),2000);
+})();
 </script>
 </body>
 </html>

@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="家庭菜单">
+<meta name="theme-color" content="#ff6b6b">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>🍽️ 家庭菜单</title>
+<style>
+:root{
+  --meat:#e74c3c;--meat-light:#fdecea;
+  --veg:#27ae60;--veg-light:#eafaf1;
+  --staple:#f39c12;--staple-light:#fef9e7;
+  --bg:#f8f5f0;--card-bg:#fff;
+  --text:#2c3e50;--text-secondary:#7f8c8d;
+  --shadow:0 2px 12px rgba(0,0,0,0.08);
+  --radius:16px;--safe-bottom:env(safe-area-inset-bottom,0px);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;
+  padding-bottom:calc(130px + var(--safe-bottom));
+}
+.header{
+  background:linear-gradient(135deg,#ff6b6b,#ff8e53);
+  color:#fff;padding:16px 16px 14px;text-align:center;
+  box-shadow:0 2px 20px rgba(255,107,107,0.3);
+  position:sticky;top:0;z-index:100;
+  padding-top:calc(16px + env(safe-area-inset-top,0px));
+}
+.header h1{font-size:1.4em;letter-spacing:1px}
+.header .subtitle{font-size:0.8em;opacity:0.9;margin-top:2px}
+.header-actions{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:8px}
+.header-btn{background:rgba(255,255,255,0.25);border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:0.9em;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(5px);transition:background .2s}
+.header-btn:active{background:rgba(255,255,255,0.4)}
+
+.container{max-width:600px;margin:0 auto;padding:0 14px}
+.page{display:none}
+.page.active{display:block}
+
+/* ===== Category (collapsible) ===== */
+.cat-section{margin-top:16px;border-radius:var(--radius);overflow:hidden;background:var(--card-bg);box-shadow:var(--shadow)}
+.cat-header{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.cat-header:active{background:#f9f9f9}
+.cat-header .cat-icon{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1em;color:#fff;flex-shrink:0}
+.cat-icon.meat{background:var(--meat)}
+.cat-icon.veg{background:var(--veg)}
+.cat-icon.staple{background:var(--staple)}
+.cat-icon.fridge-meat{background:#e74c3c}
+.cat-icon.fridge-veg{background:#27ae60}
+.cat-icon.fridge-fruit{background:#e91e63}
+.cat-icon.fridge-staple{background:#f39c12}
+.cat-header .cat-title{font-size:1.05em;font-weight:700;flex:1}
+.cat-header .cat-count{font-size:0.78em;color:var(--text-secondary)}
+.cat-header .cat-arrow{font-size:0.7em;color:var(--text-secondary);transition:transform .3s;flex-shrink:0}
+.cat-header .cat-arrow.open{transform:rotate(180deg)}
+.cat-body{max-height:0;overflow:hidden;transition:max-height .35s ease}
+.cat-body.expanded{max-height:4000px}
+
+/* Dish items */
+.dish-list{padding:0 12px 12px}
+.dish-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;transition:all .15s;-webkit-tap-highlight-color:transparent;user-select:none;border:2px solid transparent}
+.dish-item:active{transform:scale(0.98)}
+.dish-item+.dish-item{margin-top:4px}
+.dish-item.selected{border-color:#ff8e53;background:#fff9f5}
+.dish-item.meat-item.selected{border-color:var(--meat);background:var(--meat-light)}
+.dish-item.veg-item.selected{border-color:var(--veg);background:var(--veg-light)}
+.dish-item.staple-item.selected{border-color:var(--staple);background:var(--staple-light)}
+.dish-item .dish-info{flex:1;min-width:0}
+.dish-item .dish-name{font-size:0.95em;font-weight:500}
+.dish-item .dish-tags{display:flex;gap:4px;margin-top:2px;flex-wrap:wrap}
+.dish-tag{font-size:0.65em;padding:1px 6px;border-radius:8px;font-weight:600}
+.dish-tag.can-cook{background:#e8f8e8;color:#27ae60}
+.dish-item .dish-actions{display:flex;gap:6px;align-items:center}
+.check-circle{width:24px;height:24px;border-radius:50%;border:2px solid #ddd;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .2s;font-size:0.7em;color:transparent}
+.dish-item.selected .check-circle{background:#ff8e53;border-color:#ff8e53;color:#fff}
+.dish-item.meat-item.selected .check-circle{background:var(--meat);border-color:var(--meat)}
+.dish-item.veg-item.selected .check-circle{background:var(--veg);border-color:var(--veg)}
+.dish-item.staple-item.selected .check-circle{background:var(--staple);border-color:var(--staple)}
+.dish-item .btn-del-mini{width:22px;height:22px;border-radius:50%;background:#fdecea;color:#e74c3c;border:none;font-size:0.65em;cursor:pointer;display:none;align-items:center;justify-content:center}
+.dish-item.admin .btn-del-mini{display:flex}
+
+/* Fridge items */
+.fridge-list{padding:0 12px 12px}
+.fridge-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#f9f9f9;margin-top:4px}
+.fridge-item .fridge-name{flex:1;font-size:0.9em}
+.fridge-item .btn-fridge-del{width:24px;height:24px;border-radius:50%;background:#fdecea;color:#e74c3c;border:none;font-size:0.7em;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.fridge-add-row{display:flex;gap:8px;padding:0 12px 12px}
+.fridge-add-row input{flex:1;padding:8px 12px;border-radius:10px;border:1.5px solid #e0d5c7;font-size:0.85em;font-family:inherit;background:#fafafa}
+.fridge-add-row button{padding:8px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,#ff6b6b,#ff8e53);color:#fff;font-size:0.85em;font-weight:600;cursor:pointer;white-space:nowrap}
+.fridge-empty{text-align:center;padding:16px;color:#ccc;font-size:0.85em}
+
+/* Meal Plan */
+.week-plan{margin-top:16px}
+.day-card{background:var(--card-bg);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);margin-bottom:10px;border-left:4px solid #e0d5c7}
+.day-card.today{border-left-color:#ff6b6b;background:#fff9f5}
+.day-header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.day-header .day-name{font-size:1em;font-weight:700;flex:1}
+.day-header .day-date{font-size:0.75em;color:var(--text-secondary)}
+.today-badge{background:#ff6b6b;color:#fff;font-size:0.7em;padding:2px 8px;border-radius:10px;font-weight:600}
+.day-dishes{display:flex;flex-wrap:wrap;gap:6px;min-height:28px;align-items:center}
+.day-dish-tag{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;font-size:0.8em;background:#f0f0f0}
+.day-dish-tag .del-dish{width:16px;height:16px;border-radius:50%;background:#ddd;color:#999;border:none;font-size:0.6em;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-left:2px}
+.day-add-row{display:flex;gap:6px;margin-top:8px;align-items:center}
+.day-add-row select{flex:1;padding:6px 10px;border-radius:8px;border:1.5px solid #e0d5c7;font-size:0.8em;font-family:inherit;background:#fafafa}
+.day-add-row button{padding:6px 14px;border-radius:8px;border:none;background:#ff8e53;color:#fff;font-size:0.8em;font-weight:600;cursor:pointer;white-space:nowrap}
+.day-empty{color:#ccc;font-size:0.8em}
+.week-actions{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.week-actions .btn-sm{padding:6px 14px;border-radius:8px;border:none;font-size:0.8em;cursor:pointer;font-weight:600}
+.week-summary{display:flex;gap:8px;margin-bottom:12px;align-items:center}
+.week-summary span{font-size:0.85em;color:var(--text-secondary)}
+
+/* Bottom Nav */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,0.97);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 -2px 20px rgba(0,0,0,0.06);display:flex;z-index:110;padding-bottom:var(--safe-bottom)}
+.nav-tab{flex:1;padding:10px 0;text-align:center;cursor:pointer;border:none;background:none;font-size:0.82em;color:var(--text-secondary);transition:all .2s;display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav-tab .nav-icon{font-size:1.2em}
+.nav-tab.active{color:#ff6b6b;font-weight:600}
+
+/* Bottom bar for menu selection */
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,0.97);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:10px 16px;box-shadow:0 -2px 20px rgba(0,0,0,0.06);display:flex;gap:10px;align-items:center;z-index:105;bottom:calc(56px + var(--safe-bottom))}
+.bottom-bar.hidden{display:none}
+.selection-summary{flex:1;font-size:0.82em;color:var(--text-secondary);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selection-summary strong{color:var(--text)}
+.btn{padding:9px 18px;border-radius:20px;border:none;font-size:0.85em;font-weight:600;cursor:pointer;transition:all .2s;white-space:nowrap}
+.btn:active{transform:scale(0.96)}
+.btn-primary{background:linear-gradient(135deg,#ff6b6b,#ff8e53);color:#fff;box-shadow:0 3px 12px rgba(255,107,107,0.3)}
+.btn-primary:disabled{background:#ccc;box-shadow:none}
+.btn-outline{background:#fff;color:var(--text);border:2px solid #e0d5c7}
+
+/* Admin panel */
+.admin-panel{display:none;background:#fff;border-radius:var(--radius);padding:16px;margin:14px 0;box-shadow:var(--shadow)}
+.admin-panel.show{display:block}
+.admin-panel h3{font-size:0.9em;margin-bottom:10px}
+.admin-add-row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.admin-add-row input{flex:1;min-width:100px;padding:8px 12px;border-radius:10px;border:1.5px solid #e0d5c7;font-size:0.85em;font-family:inherit;background:#fafafa}
+.admin-add-row select{padding:8px 12px;border-radius:10px;border:1.5px solid #e0d5c7;font-size:0.85em;font-family:inherit;background:#fafafa;min-width:80px}
+.btn-sm{padding:6px 14px;border-radius:8px;border:none;font-size:0.8em;cursor:pointer;font-weight:600}
+.btn-sm-primary{background:linear-gradient(135deg,#ff6b6b,#ff8e53);color:#fff}
+.btn-sm-outline{background:#fff;color:var(--text);border:1.5px solid #e0d5c7}
+.admin-dish-list{max-height:350px;overflow-y:auto}
+.admin-dish-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:0.8em;margin-bottom:3px}
+.admin-dish-item:nth-child(odd){background:#f9f9f9}
+.btn-mini{width:22px;height:22px;border-radius:50%;border:none;font-size:0.65em;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.btn-mini-del{background:#fdecea;color:#e74c3c}
+
+/* Modal */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:200;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.show{display:flex}
+.modal{background:#fff;border-radius:20px;padding:24px 20px;max-width:400px;width:100%;max-height:80vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.2);animation:modalIn .3s ease}
+@keyframes modalIn{from{opacity:0;transform:translateY(20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}
+.modal h2{text-align:center;margin-bottom:16px;font-size:1.1em}
+.modal .result-list{list-style:none;margin-bottom:16px}
+.modal .result-list li{padding:8px 12px;border-radius:8px;margin-bottom:3px;font-size:0.9em}
+.modal .result-list li.meat{background:var(--meat-light)}
+.modal .result-list li.veg{background:var(--veg-light)}
+.modal .result-list li.staple{background:var(--staple-light)}
+.modal .btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.modal .btn-row .btn{flex:1;min-width:70px;text-align:center}
+
+/* Toast */
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 22px;border-radius:20px;font-size:0.85em;z-index:300;animation:toastIn .3s ease;pointer-events:none;white-space:nowrap}
+@keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(-10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+
+.empty-state{text-align:center;padding:30px 20px;color:var(--text-secondary)}
+.empty-state .empty-icon{font-size:2.5em;margin-bottom:8px}
+.empty-state p{font-size:0.85em}
+
+.edit-modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:200;align-items:flex-end;justify-content:center}
+.edit-modal-overlay.show{display:flex}
+.edit-modal{background:#fff;border-radius:20px 20px 0 0;padding:24px 20px calc(24px + var(--safe-bottom));max-width:500px;width:100%;max-height:80vh;overflow-y:auto;animation:slideUp .3s ease}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.edit-modal h2{text-align:center;margin-bottom:16px;font-size:1.1em}
+.edit-modal .form-group{margin-bottom:12px}
+.edit-modal .form-group label{display:block;font-size:0.85em;color:var(--text-secondary);margin-bottom:4px;font-weight:600}
+.edit-modal .form-group input,.edit-modal .form-group select{width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid #e0d5c7;font-size:0.9em;font-family:inherit;background:#fafafa}
+
+/* Fridge hint on menu */
+.fridge-hint{display:flex;align-items:center;gap:6px;padding:10px 14px;margin-top:12px;border-radius:12px;background:#eafaf1;font-size:0.8em;color:#27ae60}
+.fridge-hint.empty{background:#fef9e7;color:#f39c12}
+
+/* Legend */
+.legend-row{display:flex;gap:12px;padding:8px 0 4px;font-size:0.75em;color:var(--text-secondary);flex-wrap:wrap}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.legend-dot.can{background:#27ae60}
+
+@media(max-width:380px){
+  .header h1{font-size:1.2em}
+  .dish-item{padding:8px 10px}
+  .btn{padding:7px 14px;font-size:0.8em}
+  .nav-tab{font-size:0.75em}
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🍽️ 家庭菜单</h1>
+  <p class="subtitle" id="headerSubtitle">勾选想吃的菜，今晚就做！</p>
+  <div class="header-actions">
+    <button class="header-btn" onclick="toggleAdmin()" title="管理菜单">⚙️</button>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Admin Panel -->
+  <div class="admin-panel" id="adminPanel">
+    <h3>📝 菜单管理（共 <span id="adminDishCount">0</span> 道）</h3>
+    <div class="admin-add-row">
+      <input type="text" id="adminDishName" placeholder="菜名（如：红烧排骨）">
+      <select id="adminDishCat"><option value="meat">荤菜</option><option value="veg">素菜</option><option value="staple">主食</option></select>
+      <button class="btn-sm btn-sm-primary" onclick="adminAddDish()">添加</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn-sm btn-sm-outline" onclick="resetMenu()">🔄 恢复默认</button>
+      <button class="btn-sm btn-sm-outline" onclick="exportMenu()">📥 导出</button>
+      <button class="btn-sm btn-sm-outline" onclick="document.getElementById('importFile').click()">📤 导入</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importMenu(event)">
+    </div>
+    <div class="admin-dish-list" id="adminDishList"></div>
+  </div>
+
+  <!-- Menu Page -->
+  <div class="page active" id="pageMenu">
+    <div id="fridgeHint"></div>
+    <div class="legend-row" id="legendRow" style="display:none">
+      <span><span class="legend-dot can"></span>冰箱有食材，可以马上做</span>
+    </div>
+    <div id="menuContent"></div>
+  </div>
+
+  <!-- Fridge Page -->
+  <div class="page" id="pageFridge"><div id="fridgeContent"></div></div>
+
+  <!-- Meal Plan Page -->
+  <div class="page" id="pagePlan"><div id="planContent"></div></div>
+</div>
+
+<!-- Bottom bar for menu selection -->
+<div class="bottom-bar" id="bottomBar">
+  <div class="selection-summary" id="selectionSummary">👆 点击菜品开始选择</div>
+  <button class="btn btn-outline" onclick="clearAll()" id="btnClear" disabled>清空</button>
+  <button class="btn btn-primary" onclick="submitSelection()" id="btnSubmit" disabled>提交 ✨</button>
+</div>
+
+<!-- Bottom Nav -->
+<div class="bottom-nav" id="bottomNav">
+  <button class="nav-tab active" onclick="switchPage('menu')" id="navMenu"><span class="nav-icon">📋</span>菜单</button>
+  <button class="nav-tab" onclick="switchPage('plan')" id="navPlan"><span class="nav-icon">📅</span>菜谱</button>
+  <button class="nav-tab" onclick="switchPage('fridge')" id="navFridge"><span class="nav-icon">🧊</span>冰箱</button>
+</div>
+
+<!-- Result Modal -->
+<div class="modal-overlay" id="resultModal">
+  <div class="modal">
+    <h2>🎉 我的选择</h2>
+    <ul class="result-list" id="resultList"></ul>
+    <div class="btn-row">
+      <button class="btn btn-outline" onclick="closeModal('resultModal')">继续选</button>
+      <button class="btn btn-outline" onclick="copyResult()">📋 复制</button>
+      <button class="btn btn-primary" onclick="shareResult()">📤 分享</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Dish Modal -->
+<div class="edit-modal-overlay" id="editModal">
+  <div class="edit-modal">
+    <h2 id="editModalTitle">编辑菜品</h2>
+    <div class="form-group"><label>菜名</label><input type="text" id="editDishName" placeholder="输入菜名"></div>
+    <div class="form-group"><label>分类</label><select id="editDishCat"><option value="meat">荤菜</option><option value="veg">素菜</option><option value="staple">主食</option></select></div>
+    <input type="hidden" id="editDishId">
+    <div class="btn-row" style="margin-top:16px">
+      <button class="btn btn-outline" onclick="closeEditModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveEditDish()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== DB ==========
+const DB_NAME='FamilyMenuV4',DB_VERSION=1;
+let db=null;
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=(e)=>{const d=e.target.result;if(!d.objectStoreNames.contains('dishes'))d.createObjectStore('dishes',{keyPath:'id'});if(!d.objectStoreNames.contains('selections'))d.createObjectStore('selections',{keyPath:'key'});if(!d.objectStoreNames.contains('fridge'))d.createObjectStore('fridge',{keyPath:'key'});if(!d.objectStoreNames.contains('plan'))d.createObjectStore('plan',{keyPath:'key'})};req.onsuccess=(e)=>{db=e.target.result;resolve(db)};req.onerror=()=>reject(req.error)})}
+function dbGet(s,k){return new Promise(r=>{const tx=db.transaction(s,'readonly');const req=tx.objectStore(s).get(k);req.onsuccess=()=>r(req.result);req.onerror=()=>r(null)})}
+function dbGetAll(s){return new Promise(r=>{const tx=db.transaction(s,'readonly');const req=tx.objectStore(s).getAll();req.onsuccess=()=>r(req.result);req.onerror=()=>r([])})}
+function dbPut(s,d){return new Promise(r=>{const tx=db.transaction(s,'readwrite');tx.objectStore(s).put(d);tx.oncomplete=()=>r();tx.onerror=()=>r()})}
+function dbClear(s){return new Promise(r=>{const tx=db.transaction(s,'readwrite');tx.objectStore(s).clear();tx.oncomplete=()=>r();tx.onerror=()=>r()})}
+
+// ========== DATA ==========
+const DEFAULT_DISHES=[
+  {id:'m1',name:'红烧排骨',cat:'meat'},{id:'m2',name:'糖醋里脊',cat:'meat'},{id:'m3',name:'宫保鸡丁',cat:'meat'},{id:'m4',name:'清蒸鲈鱼',cat:'meat'},{id:'m5',name:'回锅肉',cat:'meat'},{id:'m6',name:'可乐鸡翅',cat:'meat'},{id:'m7',name:'葱爆羊肉',cat:'meat'},{id:'m8',name:'红烧牛腩',cat:'meat'},{id:'m9',name:'椒盐虾',cat:'meat'},{id:'m10',name:'鱼香肉丝',cat:'meat'},{id:'m11',name:'红烧肉',cat:'meat'},{id:'m12',name:'水煮鱼',cat:'meat'},{id:'m13',name:'酸菜鱼',cat:'meat'},{id:'m14',name:'辣子鸡',cat:'meat'},{id:'m15',name:'啤酒鸭',cat:'meat'},{id:'m16',name:'红烧鸡块',cat:'meat'},{id:'m17',name:'酱牛肉',cat:'meat'},{id:'m18',name:'粉蒸肉',cat:'meat'},{id:'m19',name:'东坡肉',cat:'meat'},{id:'m20',name:'梅菜扣肉',cat:'meat'},{id:'m21',name:'蒜香排骨',cat:'meat'},{id:'m22',name:'香辣虾',cat:'meat'},{id:'m23',name:'油焖大虾',cat:'meat'},{id:'m24',name:'干锅牛蛙',cat:'meat'},{id:'m25',name:'剁椒鱼头',cat:'meat'},{id:'m26',name:'红烧带鱼',cat:'meat'},{id:'m27',name:'糖醋排骨',cat:'meat'},{id:'m28',name:'京酱肉丝',cat:'meat'},{id:'m29',name:'孜然羊肉',cat:'meat'},{id:'m30',name:'烤羊排',cat:'meat'},{id:'m31',name:'土豆炖牛肉',cat:'meat'},{id:'m32',name:'番茄牛腩',cat:'meat'},{id:'m33',name:'黑椒牛柳',cat:'meat'},{id:'m34',name:'水煮牛肉',cat:'meat'},{id:'m35',name:'泡椒凤爪',cat:'meat'},{id:'m36',name:'卤鸡腿',cat:'meat'},{id:'m37',name:'烤鸡翅',cat:'meat'},{id:'m38',name:'口水鸡',cat:'meat'},{id:'m39',name:'白切鸡',cat:'meat'},{id:'m40',name:'三杯鸡',cat:'meat'},{id:'m41',name:'红烧狮子头',cat:'meat'},{id:'m42',name:'木须肉',cat:'meat'},{id:'m43',name:'爆炒猪肝',cat:'meat'},{id:'m44',name:'溜肉段',cat:'meat'},{id:'m45',name:'锅包肉',cat:'meat'},{id:'m46',name:'蒜蓉粉丝蒸虾',cat:'meat'},{id:'m47',name:'葱油鸡',cat:'meat'},{id:'m48',name:'烤鸭',cat:'meat'},{id:'m49',name:'红烧羊肉',cat:'meat'},{id:'m50',name:'豉汁蒸排骨',cat:'meat'},
+  {id:'v1',name:'番茄炒蛋',cat:'veg'},{id:'v2',name:'蒜蓉西兰花',cat:'veg'},{id:'v3',name:'地三鲜',cat:'veg'},{id:'v4',name:'麻婆豆腐',cat:'veg'},{id:'v5',name:'手撕包菜',cat:'veg'},{id:'v6',name:'醋溜白菜',cat:'veg'},{id:'v7',name:'蚝油生菜',cat:'veg'},{id:'v8',name:'干煸四季豆',cat:'veg'},{id:'v9',name:'凉拌黄瓜',cat:'veg'},{id:'v10',name:'香菇青菜',cat:'veg'},{id:'v11',name:'清炒菠菜',cat:'veg'},{id:'v12',name:'蒜蓉空心菜',cat:'veg'},{id:'v13',name:'红烧茄子',cat:'veg'},{id:'v14',name:'鱼香茄子',cat:'veg'},{id:'v15',name:'酸辣土豆丝',cat:'veg'},{id:'v16',name:'青椒土豆片',cat:'veg'},{id:'v17',name:'干锅花菜',cat:'veg'},{id:'v18',name:'韭菜炒蛋',cat:'veg'},{id:'v19',name:'家常豆腐',cat:'veg'},{id:'v20',name:'糖醋藕片',cat:'veg'},{id:'v21',name:'清炒豆芽',cat:'veg'},{id:'v22',name:'凉拌木耳',cat:'veg'},{id:'v23',name:'皮蛋豆腐',cat:'veg'},{id:'v24',name:'蒜泥茄子',cat:'veg'},{id:'v25',name:'炒合菜',cat:'veg'},{id:'v26',name:'西芹百合',cat:'veg'},{id:'v27',name:'荷塘小炒',cat:'veg'},{id:'v28',name:'清炒莴笋',cat:'veg'},{id:'v29',name:'白灼菜心',cat:'veg'},{id:'v30',name:'上汤娃娃菜',cat:'veg'},{id:'v31',name:'清炒茼蒿',cat:'veg'},{id:'v32',name:'蒜苗炒蛋',cat:'veg'},{id:'v33',name:'洋葱炒蛋',cat:'veg'},{id:'v34',name:'苦瓜炒蛋',cat:'veg'},{id:'v35',name:'丝瓜炒蛋',cat:'veg'},{id:'v36',name:'秋葵炒蛋',cat:'veg'},{id:'v37',name:'蚝油杏鲍菇',cat:'veg'},{id:'v38',name:'金针菇炒蛋',cat:'veg'},{id:'v39',name:'腐竹炒木耳',cat:'veg'},{id:'v40',name:'凉拌三丝',cat:'veg'},{id:'v41',name:'糖拌西红柿',cat:'veg'},{id:'v42',name:'葱烧豆腐',cat:'veg'},{id:'v43',name:'芹菜香干',cat:'veg'},{id:'v44',name:'尖椒豆皮',cat:'veg'},{id:'v45',name:'素炒平菇',cat:'veg'},{id:'v46',name:'酸辣白菜',cat:'veg'},{id:'v47',name:'清炒南瓜',cat:'veg'},{id:'v48',name:'蛋黄焗南瓜',cat:'veg'},{id:'v49',name:'拔丝红薯',cat:'veg'},{id:'v50',name:'松仁玉米',cat:'veg'},
+  {id:'s1',name:'白米饭',cat:'staple'},{id:'s2',name:'蛋炒饭',cat:'staple'},{id:'s3',name:'馒头',cat:'staple'},{id:'s4',name:'葱油拌面',cat:'staple'},{id:'s5',name:'饺子',cat:'staple'},{id:'s6',name:'花卷',cat:'staple'},{id:'s7',name:'小米粥',cat:'staple'},{id:'s8',name:'炸酱面',cat:'staple'},{id:'s9',name:'扬州炒饭',cat:'staple'},{id:'s10',name:'番茄鸡蛋面',cat:'staple'},{id:'s11',name:'打卤面',cat:'staple'},{id:'s12',name:'热干面',cat:'staple'},{id:'s13',name:'担担面',cat:'staple'},{id:'s14',name:'油泼面',cat:'staple'},{id:'s15',name:'阳春面',cat:'staple'},{id:'s16',name:'炒河粉',cat:'staple'},{id:'s17',name:'炒米粉',cat:'staple'},{id:'s18',name:'凉皮',cat:'staple'},{id:'s19',name:'肉夹馍',cat:'staple'},{id:'s20',name:'包子',cat:'staple'},{id:'s21',name:'小笼包',cat:'staple'},{id:'s22',name:'生煎包',cat:'staple'},{id:'s23',name:'锅贴',cat:'staple'},{id:'s24',name:'馄饨',cat:'staple'},{id:'s25',name:'烧麦',cat:'staple'},{id:'s26',name:'春卷',cat:'staple'},{id:'s27',name:'葱油饼',cat:'staple'},{id:'s28',name:'手抓饼',cat:'staple'},{id:'s29',name:'鸡蛋灌饼',cat:'staple'},{id:'s30',name:'煎饼果子',cat:'staple'},{id:'s31',name:'豆沙包',cat:'staple'},{id:'s32',name:'奶黄包',cat:'staple'},{id:'s33',name:'红糖馒头',cat:'staple'},{id:'s34',name:'窝窝头',cat:'staple'},{id:'s35',name:'杂粮饭',cat:'staple'},{id:'s36',name:'八宝粥',cat:'staple'},{id:'s37',name:'皮蛋瘦肉粥',cat:'staple'},{id:'s38',name:'南瓜粥',cat:'staple'},{id:'s39',name:'红薯粥',cat:'staple'},{id:'s40',name:'绿豆粥',cat:'staple'},{id:'s41',name:'牛肉面',cat:'staple'},{id:'s42',name:'排骨面',cat:'staple'},{id:'s43',name:'酸辣粉',cat:'staple'},{id:'s44',name:'螺蛳粉',cat:'staple'},{id:'s45',name:'过桥米线',cat:'staple'},{id:'s46',name:'煲仔饭',cat:'staple'},{id:'s47',name:'盖浇饭',cat:'staple'},{id:'s48',name:'卤肉饭',cat:'staple'},{id:'s49',name:'咖喱饭',cat:'staple'},{id:'s50',name:'石锅拌饭',cat:'staple'},
+];
+const DEFAULT_FRIDGE={meat:[],veg:[],fruit:[],staple:[]};
+const WEEKDAYS=['周一','周二','周三','周四','周五','周六','周日'];
+const CAT_META={meat:{title:'🥩 荤菜',cls:'meat',icon:'🥩'},veg:{title:'🥬 素菜',cls:'veg',icon:'🥬'},staple:{title:'🍚 主食',cls:'staple',icon:'🍚'}};
+const FRIDGE_META={meat:{title:'🥩 肉类',cls:'fridge-meat',icon:'🥩'},veg:{title:'🥬 青菜',cls:'fridge-veg',icon:'🥬'},fruit:{title:'🍎 水果',cls:'fridge-fruit',icon:'🍎'},staple:{title:'🍚 主食',cls:'fridge-staple',icon:'🍚'}};
+
+// ========== STATE ==========
+let dishes=[],selections=[],fridgeData={...DEFAULT_FRIDGE},planData={};
+let currentPage='menu',adminMode=false;
+let collapsedCats={meat:false,veg:false,staple:false};
+let collapsedFridge={meat:false,veg:false,fruit:false,staple:false};
+
+// ========== INIT ==========
+async function loadData(){
+  try{
+    await openDB();
+    const saved=await dbGetAll('dishes');
+    dishes=saved.length>0?saved:[...DEFAULT_DISHES];
+    if(saved.length===0)for(const d of dishes)await dbPut('dishes',d);
+    const selData=await dbGet('selections','data');
+    selections=selData?selData.value:[];
+    const fd=await dbGet('fridge','data');
+    fridgeData=fd?fd.value:{...DEFAULT_FRIDGE};
+    const pd=await dbGet('plan','data');
+    planData=pd?pd.value:{};
+  }catch(e){console.error(e);dishes=[...DEFAULT_DISHES];selections=[];fridgeData={...DEFAULT_FRIDGE};planData={}}
+}
+async function saveDishes(){if(db){await dbClear('dishes');for(const d of dishes)await dbPut('dishes',d)}}
+async function saveSelections(){if(db)await dbPut('selections',{key:'data',value:selections})}
+async function saveFridge(){if(db)await dbPut('fridge',{key:'data',value:fridgeData})}
+async function savePlan(){if(db)await dbPut('plan',{key:'data',value:planData})}
+
+// ========== FRIDGE → MENU LINK ==========
+// Build keyword map: dish name keywords → fridge items
+function getCookableDishIds(){
+  if(!fridgeData)return new Set();
+  const allFridge=[...(fridgeData.meat||[]),...(fridgeData.veg||[]),...(fridgeData.staple||[])];
+  if(allFridge.length===0)return new Set();
+  const cookable=new Set();
+  for(const d of dishes){
+    let match=false;
+    for(const item of allFridge){
+      if(d.name.includes(item)||item.includes(d.name)){
+        match=true;break;
+      }
+    }
+    if(match)cookable.add(d.id);
+  }
+  return cookable;
+}
+
+// ========== RENDER ==========
+function renderFridgeHint(){
+  const cookable=getCookableDishIds();
+  const hint=document.getElementById('fridgeHint');
+  const legend=document.getElementById('legendRow');
+  if(cookable.size===0){
+    hint.innerHTML='<div class="fridge-hint empty">💡 在「冰箱」里添加食材后，这里会标注哪些菜可以马上做</div>';
+    legend.style.display='none';
+  }else{
+    hint.innerHTML=`<div class="fridge-hint">✅ 冰箱里有食材，<strong>${cookable.size}</strong> 道菜可以马上做！</div>`;
+    legend.style.display='flex';
+  }
+}
+
+function renderMenu(){
+  const cookable=getCookableDishIds();
+  const cats=['meat','veg','staple'];
+  const html=cats.map(cat=>{
+    const meta=CAT_META[cat];
+    const items=dishes.filter(d=>d.cat===cat);
+    const collapsed=collapsedCats[cat];
+    return `
+    <div class="cat-section">
+      <div class="cat-header" onclick="toggleCat('${cat}')">
+        <div class="cat-icon ${meta.cls}">${meta.icon}</div>
+        <span class="cat-title">${meta.title}</span>
+        <span class="cat-count">${items.length}道</span>
+        <span class="cat-arrow ${collapsed?'':'open'}">▼</span>
+      </div>
+      <div class="cat-body ${collapsed?'':'expanded'}">
+        <div class="dish-list">
+          ${items.length===0?'<div class="empty-state"><div class="empty-icon">📭</div><p>暂无菜品</p></div>':
+            items.map(d=>{
+              const sel=selections.includes(d.id);
+              const canCook=cookable.has(d.id);
+              return `
+              <div class="dish-item ${cat}-item ${sel?'selected':''} ${adminMode?'admin':''}"
+                   onclick="${adminMode?`showEditModal('${d.id}')`:`toggleDish('${d.id}')`}">
+                <div class="dish-info">
+                  <span class="dish-name">${d.name}</span>
+                  ${canCook&&!adminMode?`<div class="dish-tags"><span class="dish-tag can-cook">🧊 可做</span></div>`:''}
+                </div>
+                <div class="dish-actions">
+                  ${adminMode?`<button class="btn-del-mini" style="display:flex" onclick="event.stopPropagation();removeDish('${d.id}')">✕</button>`:''}
+                  <div class="check-circle">${sel&&!adminMode?'✓':''}</div>
+                </div>
+              </div>`;
+            }).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('menuContent').innerHTML=html;
+  renderFridgeHint();
+}
+
+function renderFridge(){
+  const cats=['meat','veg','fruit','staple'];
+  const html=cats.map(cat=>{
+    const meta=FRIDGE_META[cat];
+    const items=fridgeData[cat]||[];
+    const collapsed=collapsedFridge[cat];
+    return `
+    <div class="cat-section" style="margin-top:16px">
+      <div class="cat-header" onclick="toggleFridgeCat('${cat}')">
+        <div class="cat-icon ${meta.cls}">${meta.icon}</div>
+        <span class="cat-title">${meta.title}</span>
+        <span class="cat-count">${items.length}件</span>
+        <span class="cat-arrow ${collapsed?'':'open'}">▼</span>
+      </div>
+      <div class="cat-body ${collapsed?'':'expanded'}">
+        <div class="fridge-list">
+          ${items.length===0?'<div class="fridge-empty">还没有东西，在下方添加吧</div>':
+            items.map((item,i)=>`<div class="fridge-item"><span class="fridge-name">${escHtml(item)}</span><button class="btn-fridge-del" onclick="removeFridgeItem('${cat}',${i})">✕</button></div>`).join('')}
+        </div>
+        <div class="fridge-add-row">
+          <input type="text" id="fridgeInput_${cat}" placeholder="添加${meta.title.slice(2)}…" onkeydown="if(event.key==='Enter')addFridgeItem('${cat}')">
+          <button onclick="addFridgeItem('${cat}')">添加</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('fridgeContent').innerHTML=html;
+}
+
+function renderPlan(){
+  const today=new Date().getDay(); // 0=Sun, 1=Mon...
+  const todayIdx=today===0?6:today-1; // Map to 0=Mon
+
+  // Calculate this week's Monday
+  const now=new Date();
+  const monday=new Date(now);
+  monday.setDate(now.getDate()-(today===0?6:today-1));
+
+  const weeks=WEEKDAYS.map((name,i)=>{
+    const dayIdx=i;
+    const date=new Date(monday);
+    date.setDate(monday.getDate()+i);
+    const dateStr=`${date.getMonth()+1}/${date.getDate()}`;
+    const isToday=dayIdx===todayIdx;
+    const dayPlan=planData[dayIdx]||[];
+    return {name,dateStr,isToday,dayIdx,dayPlan};
+  });
+
+  const dishOptions=dishes.map(d=>`<option value="${d.id}">${d.name}</option>`).join('');
+
+  const html=`
+    <div class="week-actions">
+      <button class="btn-sm btn-sm-outline" onclick="clearPlan()">🗑️ 清空菜谱</button>
+      <button class="btn-sm btn-sm-primary" onclick="autoFillPlan()">🎲 自动排菜</button>
+    </div>
+    <div class="week-summary">
+      <span>📅 本周菜谱（${monday.getMonth()+1}月${monday.getDate()}日 起）</span>
+    </div>
+    <div class="week-plan">
+      ${weeks.map(w=>`
+        <div class="day-card ${w.isToday?'today':''}">
+          <div class="day-header">
+            <span class="day-name">${w.name}</span>
+            <span class="day-date">${w.dateStr}</span>
+            ${w.isToday?'<span class="today-badge">今天</span>':''}
+          </div>
+          <div class="day-dishes">
+            ${w.dayPlan.length===0
+              ?'<span class="day-empty">还没有安排菜品</span>'
+              :w.dayPlan.map(did=>{
+                const d=dishes.find(d=>d.id===did);
+                return d?`<span class="day-dish-tag">${d.name}<button class="del-dish" onclick="removePlanDish(${w.dayIdx},'${did}')">✕</button></span>`:'';
+              }).join('')}
+          </div>
+          <div class="day-add-row">
+            <select id="planSelect_${w.dayIdx}">
+              <option value="">选择菜品…</option>
+              ${dishOptions}
+            </select>
+            <button onclick="addPlanDish(${w.dayIdx})">添加</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>`;
+  document.getElementById('planContent').innerHTML=html;
+}
+
+function renderBottomBar(){
+  const count=selections.length;
+  const summary=document.getElementById('selectionSummary');
+  const btnClear=document.getElementById('btnClear');
+  const btnSubmit=document.getElementById('btnSubmit');
+  const bar=document.getElementById('bottomBar');
+  if(currentPage!=='menu'||adminMode){bar.classList.add('hidden');return}
+  bar.classList.remove('hidden');
+  if(count===0){summary.textContent='👆 点击菜品开始选择';btnClear.disabled=true;btnSubmit.disabled=true}
+  else{const names=selections.map(id=>{const d=dishes.find(d=>d.id===id);return d?d.name:''}).filter(Boolean);summary.innerHTML=`已选 <strong>${count}</strong> 道：${names.slice(0,3).join('、')}${names.length>3?'…':''}`;btnClear.disabled=false;btnSubmit.disabled=false}
+}
+
+function renderAdmin(){
+  document.getElementById('adminDishCount').textContent=dishes.length;
+  const list=document.getElementById('adminDishList');
+  if(dishes.length===0){list.innerHTML='<div style="text-align:center;padding:16px;color:#999">暂无菜品</div>';return}
+  const catLabel={meat:'荤',veg:'素',staple:'主'};
+  list.innerHTML=dishes.map(d=>`<div class="admin-dish-item"><span style="flex:1">${d.name}</span><span style="font-size:0.7em;color:#999">${catLabel[d.cat]||''}</span><button class="btn-mini btn-mini-del" onclick="removeDish('${d.id}')">✕</button></div>`).join('');
+}
+
+function renderAll(){renderMenu();renderFridge();renderPlan();renderBottomBar();renderAdmin()}
+
+// ========== COLLAPSE ==========
+function toggleCat(cat){collapsedCats[cat]=!collapsedCats[cat];renderMenu()}
+function toggleFridgeCat(cat){collapsedFridge[cat]=!collapsedFridge[cat];renderFridge()}
+
+// ========== PAGE SWITCH ==========
+function switchPage(page){
+  currentPage=page;
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page'+(page==='menu'?'Menu':page==='fridge'?'Fridge':'Plan')).classList.add('active');
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('nav'+(page==='menu'?'Menu':page==='fridge'?'Fridge':'Plan')).classList.add('active');
+
+  if(page==='menu'){document.getElementById('headerSubtitle').textContent=adminMode?'🔧 管理模式':'勾选想吃的菜，今晚就做！'}
+  else if(page==='fridge'){document.getElementById('headerSubtitle').textContent='看看冰箱里有什么 🧊';document.getElementById('adminPanel').classList.remove('show');adminMode=false}
+  else{document.getElementById('headerSubtitle').textContent='本周菜谱安排 📅';document.getElementById('adminPanel').classList.remove('show');adminMode=false}
+  renderBottomBar();
+}
+
+// ========== DISH ACTIONS ==========
+function toggleDish(dishId){if(adminMode)return;const idx=selections.indexOf(dishId);if(idx>=0)selections.splice(idx,1);else selections.push(dishId);saveSelections();renderMenu();renderBottomBar()}
+function clearAll(){selections=[];saveSelections();renderMenu();renderBottomBar()}
+
+// ========== FRIDGE ACTIONS ==========
+function addFridgeItem(cat){
+  const input=document.getElementById('fridgeInput_'+cat);if(!input)return;
+  const val=input.value.trim();if(!val){showToast('⚠️ 请输入内容');return}
+  if(!fridgeData[cat])fridgeData[cat]=[];
+  fridgeData[cat].push(val);saveFridge();renderFridge();
+  if(currentPage==='menu')renderMenu();
+  showToast('✅ 已添加');
+}
+function removeFridgeItem(cat,index){fridgeData[cat].splice(index,1);saveFridge();renderFridge();if(currentPage==='menu')renderMenu()}
+
+// ========== PLAN ACTIONS ==========
+function addPlanDish(dayIdx){
+  const sel=document.getElementById('planSelect_'+dayIdx);if(!sel)return;
+  const dishId=sel.value;if(!dishId)return;
+  if(!planData[dayIdx])planData[dayIdx]=[];
+  if(planData[dayIdx].includes(dishId)){showToast('⚠️ 已添加过了');return}
+  planData[dayIdx].push(dishId);savePlan();renderPlan();
+}
+function removePlanDish(dayIdx,dishId){
+  planData[dayIdx]=planData[dayIdx].filter(id=>id!==dishId);
+  savePlan();renderPlan();
+}
+function clearPlan(){if(!confirm('确定清空整周菜谱？'))return;planData={};savePlan();renderPlan();showToast('✅ 已清空')}
+function autoFillPlan(){
+  if(dishes.length<7){showToast('⚠️ 菜品太少，无法自动排菜');return}
+  const shuffled=[...dishes].sort(()=>Math.random()-0.5);
+  const meatDishes=shuffled.filter(d=>d.cat==='meat');
+  const vegDishes=shuffled.filter(d=>d.cat==='veg');
+  const stapleDishes=shuffled.filter(d=>d.cat==='staple');
+  planData={};
+  for(let i=0;i<7;i++){
+    const day=[];
+    const mi=i%meatDishes.length;
+    const vi=i%vegDishes.length;
+    const si=i%stapleDishes.length;
+    if(meatDishes[mi])day.push(meatDishes[mi].id);
+    if(vegDishes[vi])day.push(vegDishes[vi].id);
+    if(stapleDishes[si])day.push(stapleDishes[si].id);
+    planData[i]=day;
+  }
+  savePlan();renderPlan();showToast('✅ 已自动排好一周菜谱');
+}
+
+// ========== ADMIN ==========
+function toggleAdmin(){
+  adminMode=!adminMode;
+  const panel=document.getElementById('adminPanel');
+  if(adminMode){panel.classList.add('show');document.getElementById('headerSubtitle').textContent='🔧 管理模式';currentPage='menu';switchPage('menu')}
+  else{panel.classList.remove('show');document.getElementById('headerSubtitle').textContent='勾选想吃的菜，今晚就做！'}
+  renderAll();
+}
+function adminAddDish(){
+  const name=document.getElementById('adminDishName').value.trim();
+  const cat=document.getElementById('adminDishCat').value;
+  if(!name){showToast('⚠️ 请输入菜名');return}
+  dishes.push({id:'d'+Date.now(),name,cat});
+  saveDishes();renderAll();document.getElementById('adminDishName').value='';showToast('✅ 已添加');
+}
+function showEditModal(id){
+  const d=dishes.find(d=>d.id===id);if(!d)return;
+  document.getElementById('editDishId').value=d.id;
+  document.getElementById('editDishName').value=d.name;
+  document.getElementById('editDishCat').value=d.cat;
+  document.getElementById('editModal').classList.add('show');
+}
+function closeEditModal(){document.getElementById('editModal').classList.remove('show')}
+function saveEditDish(){
+  const id=document.getElementById('editDishId').value;
+  const name=document.getElementById('editDishName').value.trim();
+  const cat=document.getElementById('editDishCat').value;
+  if(!name){showToast('⚠️ 请输入菜名');return}
+  const d=dishes.find(d=>d.id===id);if(d){d.name=name;d.cat=cat}
+  saveDishes();closeEditModal();renderAll();showToast('✅ 已更新');
+}
+async function removeDish(id){
+  if(!confirm('确定删除？'))return;
+  dishes=dishes.filter(d=>d.id!==id);
+  selections=selections.filter(did=>did!==id);
+  Object.keys(planData).forEach(k=>{planData[k]=planData[k].filter(did=>did!==id)});
+  await saveDishes();await saveSelections();await savePlan();renderAll();showToast('🗑️ 已删除');
+}
+async function resetMenu(){if(!confirm('确定恢复默认菜单？'))return;dishes=[...DEFAULT_DISHES];await saveDishes();renderAll();showToast('✅ 已恢复')}
+function exportMenu(){const blob=new Blob([JSON.stringify(dishes,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='家庭菜单_'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href);showToast('📥 已导出')}
+async function importMenu(e){const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=async function(ev){try{const data=JSON.parse(ev.target.result);if(!Array.isArray(data))throw new Error('格式错误');if(!confirm(`确认导入 ${data.length} 道菜品？`))return;dishes=data;await saveDishes();renderAll();showToast(`✅ 已导入 ${data.length} 道`)}catch(err){showToast('❌ 文件格式不正确')}};reader.readAsText(file);e.target.value=''}
+
+// ========== RESULT ==========
+function submitSelection(){
+  if(selections.length===0)return;
+  const grouped={};
+  selections.forEach(id=>{const d=dishes.find(d=>d.id===id);if(!d)return;if(!grouped[d.cat])grouped[d.cat]=[];grouped[d.cat].push(d)});
+  document.getElementById('resultList').innerHTML=Object.entries(grouped).map(([cat,items])=>items.map(d=>`<li class="${cat}">${d.name}</li>`).join('')).join('');
+  document.getElementById('resultModal').classList.add('show');
+}
+function closeModal(id){document.getElementById(id).classList.remove('show')}
+function getResultText(){const names=selections.map(id=>{const d=dishes.find(d=>d.id===id);return d?d.name:''}).filter(Boolean);return '🏠 我的菜单选择：\n'+names.map((n,i)=>(i+1)+'. '+n).join('\n')+'\n\n—— 来自家庭菜单 🍽️'}
+function copyResult(){navigator.clipboard.writeText(getResultText()).then(()=>showToast('✅ 已复制！'),()=>showToast('❌ 复制失败'))}
+function shareResult(){const text=getResultText();if(navigator.share)navigator.share({title:'🏠 家庭菜单选择',text}).catch(()=>{});else copyResult()}
+
+// ========== UTILS ==========
+function escHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function showToast(msg){const old=document.querySelector('.toast');if(old)old.remove();const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2000)}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+(async function(){await loadData();renderAll()})();
+</script>
+</body>
+</html>

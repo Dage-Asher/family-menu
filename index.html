@@ -109,7 +109,12 @@ body{
 .day-add-row{display:flex;gap:6px;margin-top:8px;align-items:center}
 .day-add-row select{flex:1;padding:6px 10px;border-radius:8px;border:1.5px solid #e0d5c7;font-size:0.8em;font-family:inherit;background:#fafafa}
 .plan-search-wrap{flex:1;position:relative}
-.plan-search-wrap input{width:100%;padding:6px 10px;border-radius:8px;border:1.5px solid #e0d5c7;font-size:0.8em;font-family:inherit;background:#fafafa}
+.plan-search-bar{display:flex;gap:4px;align-items:center}
+.plan-search-bar input{flex:1;min-width:0;padding:6px 10px;border-radius:8px;border:1.5px solid #e0d5c7;font-size:0.8em;font-family:inherit;background:#fafafa}
+.plan-cat-filter{display:flex;gap:2px;flex-shrink:0}
+.plan-cat-btn{padding:3px 7px;border-radius:6px;border:1px solid #e0d5c7;background:#fff;font-size:0.7em;cursor:pointer;color:var(--text-secondary);transition:all .15s}
+.plan-cat-btn.active{background:#ff6b6b;color:#fff;border-color:#ff6b6b}
+.plan-cat-btn:active{transform:scale(0.95)}
 .plan-suggest{display:none;position:absolute;top:100%;left:0;right:0;max-height:200px;overflow-y:auto;background:#fff;border:1px solid #e0d5c7;border-top:none;border-radius:0 0 8px 8px;z-index:50;box-shadow:0 4px 12px rgba(0,0,0,0.1)}
 .plan-suggest.show{display:block}
 .plan-suggest-item{padding:8px 12px;font-size:0.8em;cursor:pointer;border-bottom:1px solid #f5f5f5}
@@ -536,8 +541,16 @@ function renderPlan(){
           </div>
           <div class="day-add-row">
             <div class="plan-search-wrap">
-              <input type="text" id="planSearch_${w.dayIdx}" placeholder="🔍 搜索菜品…" autocomplete="off"
-                     oninput="filterPlanSuggest(${w.dayIdx})" onfocus="filterPlanSuggest(${w.dayIdx})">
+              <div class="plan-search-bar">
+                <input type="text" id="planSearch_${w.dayIdx}" placeholder="🔍 搜索菜品…" autocomplete="off"
+                       oninput="filterPlanSuggest(${w.dayIdx})" onfocus="filterPlanSuggest(${w.dayIdx})">
+                <span class="plan-cat-filter">
+                  <button class="plan-cat-btn active" onclick="event.stopPropagation();setPlanFilter(${w.dayIdx},'all')">全部</button>
+                  <button class="plan-cat-btn" onclick="event.stopPropagation();setPlanFilter(${w.dayIdx},'meat')">荤</button>
+                  <button class="plan-cat-btn" onclick="event.stopPropagation();setPlanFilter(${w.dayIdx},'veg')">素</button>
+                  <button class="plan-cat-btn" onclick="event.stopPropagation();setPlanFilter(${w.dayIdx},'staple')">主</button>
+                </span>
+              </div>
               <div class="plan-suggest" id="planSuggest_${w.dayIdx}"></div>
             </div>
             <button onclick="addPlanDishByName(${w.dayIdx})">添加</button>
@@ -604,26 +617,37 @@ function addFridgeItem(cat){
 function removeFridgeItem(cat,index){fridgeData[cat].splice(index,1);saveFridge();renderFridge();if(currentPage==='menu')renderMenu()}
 
 // ========== PLAN ACTIONS ==========
+const planFilters={};
+
+function setPlanFilter(dayIdx,cat){
+  planFilters[dayIdx]=cat;
+  // Update button styles
+  const wrap=document.getElementById('planSearch_'+dayIdx)?.closest('.plan-search-wrap');
+  if(wrap){
+    wrap.querySelectorAll('.plan-cat-btn').forEach(b=>b.classList.remove('active'));
+    const btns=wrap.querySelectorAll('.plan-cat-btn');
+    const idx={all:0,meat:1,veg:2,staple:3}[cat];
+    if(btns[idx])btns[idx].classList.add('active');
+  }
+  filterPlanSuggest(dayIdx);
+}
+
 function filterPlanSuggest(dayIdx){
   const input=document.getElementById('planSearch_'+dayIdx);
   const suggest=document.getElementById('planSuggest_'+dayIdx);
   if(!input||!suggest)return;
   const q=input.value.trim().toLowerCase();
+  const catFilter=planFilters[dayIdx]||'all';
   const catLabel={meat:'荤',veg:'素',staple:'主'};
 
-  if(!q){
-    // Show all dishes
-    suggest.innerHTML=dishes.slice(0,30).map(d=>
-      `<div class="plan-suggest-item" onclick="selectPlanDish(${dayIdx},'${d.id}','${escAttr(d.name)}')">${d.name}<span class="suggest-cat">${catLabel[d.cat]}</span></div>`
-    ).join('');
-    suggest.classList.add('show');
-    return;
-  }
-  const filtered=dishes.filter(d=>d.name.includes(q));
+  let filtered=dishes;
+  if(catFilter!=='all')filtered=filtered.filter(d=>d.cat===catFilter);
+  if(q)filtered=filtered.filter(d=>d.name.includes(q));
+
   if(filtered.length===0){
     suggest.innerHTML='<div class="plan-suggest-item" style="color:#999">未找到匹配菜品</div>';
   }else{
-    suggest.innerHTML=filtered.slice(0,20).map(d=>
+    suggest.innerHTML=filtered.slice(0,30).map(d=>
       `<div class="plan-suggest-item" onclick="selectPlanDish(${dayIdx},'${d.id}','${escAttr(d.name)}')">${d.name}<span class="suggest-cat">${catLabel[d.cat]}</span></div>`
     ).join('');
   }
